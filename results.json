@@ -1,0 +1,472 @@
+{
+ "examples": [
+  {
+   "name": "a + b",
+   "ok": true,
+   "dist": {
+    "6": 0.5,
+    "7": 0.5
+   },
+   "monitor_checks": 2
+  },
+  {
+   "name": "Jasp: measure + classical control",
+   "ok": true,
+   "dist": {
+    "0": 0.125,
+    "1": 0.125,
+    "2": 0.125,
+    "3": 0.125,
+    "5": 0.25,
+    "6": 0.125,
+    "7": 0.125
+   },
+   "monitor_checks": 50
+  },
+  {
+   "name": "Grover, one iteration",
+   "ok": "True",
+   "p_solutions": 0.78125,
+   "monitor_checks": 31
+  },
+  {
+   "name": "Grover via a pfree call (Call-pfree + recomputation)",
+   "ok": true,
+   "monitor_checks": 32
+  },
+  {
+   "name": "encode under quantum control, then uncompute (QControl lifts the computation)",
+   "ok": true,
+   "dist": {
+    "1": 0.5,
+    "4": 0.5
+   }
+  },
+  {
+   "name": "jrange with a permeable body keeps a computation",
+   "ok": true,
+   "dist": {
+    "3": 1.0
+   }
+  },
+  {
+   "name": "condition environment",
+   "ok": true,
+   "dist": {
+    "0": 0.75,
+    "3": 0.25
+   }
+  }
+ ],
+ "negative": [
+  {
+   "name": "aliasing via a call",
+   "expected_rule": "Call",
+   "rejected": true,
+   "rule": "Call",
+   "message": "Call: aliased quantum arguments passed to f",
+   "ok": true,
+   "unchecked": "monitor P1 fired: [P1] gate on repeated qubits [0, 0]"
+  },
+  {
+   "name": "in-place a += a",
+   "expected_rule": "Aliasing",
+   "rejected": true,
+   "rule": "Aliasing",
+   "message": "Aliasing: `a += a` reads and changes the same variable",
+   "ok": true,
+   "unchecked": "monitor P1 fired: [P1] typed operation on repeated qubits [0, 1, 2, 0, 1, 2]"
+  },
+  {
+   "name": "raw gate on QuantumModulus",
+   "expected_rule": "Gate",
+   "rejected": true,
+   "rule": "Gate",
+   "message": "Gate: raw gate on QuantumModulus(5), a non-total type",
+   "ok": true,
+   "unchecked": "monitor P3 fired: [P3] m_0 has amplitude on bit string 5, which encodes no value of QuantumModulus(5)"
+  },
+  {
+   "name": "uncompute after h",
+   "expected_rule": "Uncompute",
+   "rejected": true,
+   "rule": "Uncompute",
+   "message": "Uncompute: t has no valid computation: a statement that is not permeable touched it or a dependency, or it was measured",
+   "ok": true,
+   "unchecked": "monitor P5 fired: [P5] freeing t_2, but it is not |0> (weight 0.500 on |1>)"
+  },
+  {
+   "name": "carry value out of classical control",
+   "expected_rule": "ClControl",
+   "rejected": true,
+   "rule": "ClControl",
+   "message": "ClControl: no carry values: variables created inside must be gone at its end",
+   "ok": true,
+   "unchecked": "monitor P1 fired: [P1] use of freed or unknown variable c_3"
+  },
+  {
+   "name": "copy of a quantum variable",
+   "expected_rule": "Copy",
+   "rejected": true,
+   "rule": "Copy",
+   "message": "Copy: `b = a` would copy a quantum variable; the core has no copy statement",
+   "ok": true
+  },
+  {
+   "name": "measurement under invert",
+   "expected_rule": "Invert",
+   "rejected": true,
+   "rule": "Invert",
+   "message": "Invert: body contains measurement or deletion",
+   "ok": true
+  },
+  {
+   "name": "measurement under quantum control",
+   "expected_rule": "QControl",
+   "rejected": true,
+   "rule": "QControl",
+   "message": "QControl: body contains measurement or deletion",
+   "ok": true
+  },
+  {
+   "name": "use after uncompute",
+   "expected_rule": "Use",
+   "rejected": true,
+   "rule": "Use",
+   "message": "Use: t was freed or uncomputed (use after free)",
+   "ok": true
+  },
+  {
+   "name": "static if on a measured value",
+   "expected_rule": "Static if",
+   "rejected": true,
+   "rule": "Static if",
+   "message": "Static if: Python `if` needs a static condition; use `with control(...)` for a dynamic one",
+   "ok": true
+  },
+  {
+   "name": "function leaves garbage",
+   "expected_rule": "Def",
+   "rejected": true,
+   "rule": "Def",
+   "message": "Def: f leaves garbage: ['t'] not uncomputed",
+   "ok": true
+  },
+  {
+   "name": "encode under classical control, then uncompute",
+   "expected_rule": "Uncompute",
+   "rejected": true,
+   "rule": "Uncompute",
+   "message": "Uncompute: a has no valid computation: a statement that is not permeable touched it or a dependency, or it was measured",
+   "ok": true,
+   "unchecked": "monitor P5 fired: [P5] freeing a_3, but it is not |0> (weight 1.000 on |1>)"
+  },
+  {
+   "name": "encode in a dynamic loop",
+   "expected_rule": "Encode",
+   "rejected": true,
+   "rule": "Encode",
+   "message": "Encode: a is not freshly allocated",
+   "ok": true
+  },
+  {
+   "name": "delete of a variable that may not be zero",
+   "expected_rule": "Delete",
+   "rejected": true,
+   "rule": "Delete",
+   "message": "Delete: a may not be |0>: only a freshly allocated variable can be deleted; use uncompute()",
+   "ok": true,
+   "unchecked": "monitor P5 fired: [P5] freeing a_0, but it is not |0> (weight 1.000 on |1>)"
+  },
+  {
+   "name": "uncompute inside classical control",
+   "expected_rule": "ClControl",
+   "rejected": true,
+   "rule": "ClControl",
+   "message": "ClControl: the block frees ['a'], which it did not create",
+   "ok": true
+  },
+  {
+   "name": "aliasing via permeable call (cz)",
+   "expected_rule": "Call",
+   "rejected": true,
+   "rule": "Call",
+   "message": "Call: aliased quantum arguments passed to g",
+   "ok": true,
+   "unchecked": "monitor P1 fired: [P1] gate on repeated qubits [0, 0]"
+  },
+  {
+   "name": "encode invalidates dependent",
+   "expected_rule": "Uncompute",
+   "rejected": true,
+   "rule": "Uncompute",
+   "message": "Uncompute: b has no valid computation: a statement that is not permeable touched it or a dependency, or it was measured",
+   "ok": true,
+   "unchecked": "monitor P5 fired: [P5] freeing b_2, but it is not |0> (weight 1.000 on |1>)"
+  },
+  {
+   "name": "encode under self-control",
+   "expected_rule": "QControl",
+   "rejected": true,
+   "rule": "QControl",
+   "message": "QControl: body is not permeable on its control",
+   "ok": true,
+   "unchecked": "monitor P1 fired: [P1] typed operation on repeated qubits [0, 0]"
+  },
+  {
+   "name": "uncompute of phase-bearing call (qfree not pfree)",
+   "expected_rule": "Uncompute",
+   "rejected": true,
+   "rule": "Uncompute",
+   "message": "Uncompute: t has no valid computation: a statement that is not permeable touched it or a dependency, or it was measured",
+   "ok": true
+  },
+  {
+   "name": "use after free in conjugate",
+   "expected_rule": "Use",
+   "rejected": true,
+   "rule": "Use",
+   "message": "Use: a was freed or uncomputed (use after free)",
+   "ok": true
+  },
+  {
+   "name": "uncompute invalidated by conjugate un-apply",
+   "expected_rule": "Uncompute",
+   "rejected": true,
+   "rule": "Uncompute",
+   "message": "Uncompute: t has no valid computation: a statement that is not permeable touched it or a dependency, or it was measured",
+   "ok": true,
+   "unchecked": "monitor P5 fired: [P5] freeing t_2, but it is not |0> (weight 0.750 on |1>)"
+  },
+  {
+   "name": "uncompute outer variable inside invert",
+   "expected_rule": "Invert",
+   "rejected": true,
+   "rule": "Invert",
+   "message": "Invert: the block frees ['b'], which it did not create",
+   "ok": true,
+   "unchecked": "monitor P1 fired: [P1] b_2 allocated twice"
+  },
+  {
+   "name": "returned parameter aliases caller register",
+   "expected_rule": "Def",
+   "rejected": true,
+   "rule": "Def",
+   "message": "Def: idf returns its own parameter (would alias the caller's register)",
+   "ok": true
+  },
+  {
+   "name": "reading control qubit inside quantum control",
+   "expected_rule": "QControl",
+   "rejected": true,
+   "rule": "QControl",
+   "message": "QControl: body references its own control variable",
+   "ok": true,
+   "unchecked": "monitor P1 fired: [P1] gate on repeated qubits [0, 0]"
+  },
+  {
+   "name": "in-place constant off target grid",
+   "expected_rule": "InPlace",
+   "rejected": true,
+   "rule": "InPlace",
+   "message": "InPlace: constant 1.5 does not lie on the grid 2^0 of x",
+   "ok": true
+  }
+ ],
+ "properties": [
+  {
+   "block": "sqrt_oracle",
+   "effect": "qfree",
+   "P4_unitary": true,
+   "P4_phase_permutation": true,
+   "P2_linear": true,
+   "oracle_diagonal": [
+    1.0,
+    -1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    -1.0
+   ]
+  },
+  {
+   "block": "diffuser",
+   "effect": "unitary",
+   "P4_unitary": true,
+   "P4_phase_permutation": false,
+   "P2_linear": true,
+   "oracle_diagonal": null
+  },
+  {
+   "block": "c = qf + 0 (fan-out)",
+   "purity_of_qf": 0.0625,
+   "P2_no_clone": true
+  }
+ ],
+ "differential": [
+  {
+   "program": "a + b",
+   "agree": true,
+   "ours": {
+    "6": 0.5,
+    "7": 0.5
+   },
+   "qrisp": {
+    "6": 0.5,
+    "7": 0.5
+   }
+  },
+  {
+   "program": "Grover, one iteration",
+   "agree": true,
+   "ours": {
+    "-0.5": 0.390625,
+    "-1": 0.015625,
+    "-1.5": 0.015625,
+    "-2": 0.015625,
+    "-2.5": 0.015625,
+    "-3": 0.015625,
+    "-3.5": 0.015625,
+    "-4": 0.015625,
+    "0": 0.015625,
+    "0.5": 0.390625,
+    "1": 0.015625,
+    "1.5": 0.015625,
+    "2": 0.015625,
+    "2.5": 0.015625,
+    "3": 0.015625,
+    "3.5": 0.015625
+   },
+   "qrisp": {
+    "0.5": 0.390622,
+    "-0.5": 0.390622,
+    "1.5": 0.01563,
+    "3.0": 0.01563,
+    "3.5": 0.01563,
+    "-4.0": 0.01563,
+    "-3.5": 0.01563,
+    "-3.0": 0.01563,
+    "-2.5": 0.01563,
+    "-1.0": 0.01563,
+    "0.0": 0.01562,
+    "1.0": 0.01562,
+    "2.0": 0.01562,
+    "2.5": 0.01562,
+    "-2.0": 0.01562,
+    "-1.5": 0.01562
+   }
+  },
+  {
+   "program": "condition environment",
+   "agree": true,
+   "ours": {
+    "0": 0.75,
+    "3": 0.25
+   },
+   "qrisp": {
+    "0": 0.75,
+    "3": 0.25
+   }
+  },
+  {
+   "program": "Grover via a pfree call",
+   "agree": true,
+   "ours": {
+    "-0.5": 0.390625,
+    "-1": 0.015625,
+    "-1.5": 0.015625,
+    "-2": 0.015625,
+    "-2.5": 0.015625,
+    "-3": 0.015625,
+    "-3.5": 0.015625,
+    "-4": 0.015625,
+    "0": 0.015625,
+    "0.5": 0.390625,
+    "1": 0.015625,
+    "1.5": 0.015625,
+    "2": 0.015625,
+    "2.5": 0.015625,
+    "3": 0.015625,
+    "3.5": 0.015625
+   },
+   "qrisp": {
+    "0.5": 0.390622,
+    "-0.5": 0.390622,
+    "0.0": 0.01563,
+    "1.0": 0.01563,
+    "1.5": 0.01563,
+    "3.0": 0.01563,
+    "-4.0": 0.01563,
+    "-3.5": 0.01563,
+    "-3.0": 0.01563,
+    "-1.0": 0.01563,
+    "2.0": 0.01562,
+    "2.5": 0.01562,
+    "3.5": 0.01562,
+    "-2.5": 0.01562,
+    "-2.0": 0.01562,
+    "-1.5": 0.01562
+   }
+  },
+  {
+   "program": "u3(7) + 2",
+   "agree": false,
+   "ours": {
+    "9": 1.0
+   },
+   "qrisp": {
+    "1": 1.0
+   }
+  },
+  {
+   "program": "fan-out c = qf + 0",
+   "agree": true,
+   "ours": {
+    "-0.5": 0.0625,
+    "-1": 0.0625,
+    "-1.5": 0.0625,
+    "-2": 0.0625,
+    "-2.5": 0.0625,
+    "-3": 0.0625,
+    "-3.5": 0.0625,
+    "-4": 0.0625,
+    "0": 0.0625,
+    "0.5": 0.0625,
+    "1": 0.0625,
+    "1.5": 0.0625,
+    "2": 0.0625,
+    "2.5": 0.0625,
+    "3": 0.0625,
+    "3.5": 0.0625
+   },
+   "qrisp": {
+    "0.0": 0.0625,
+    "0.5": 0.0625,
+    "1.0": 0.0625,
+    "1.5": 0.0625,
+    "2.0": 0.0625,
+    "2.5": 0.0625,
+    "3.0": 0.0625,
+    "3.5": 0.0625,
+    "-4.0": 0.0625,
+    "-3.5": 0.0625,
+    "-3.0": 0.0625,
+    "-2.5": 0.0625,
+    "-2.0": 0.0625,
+    "-1.5": 0.0625,
+    "-1.0": 0.0625,
+    "-0.5": 0.0625
+   }
+  }
+ ]
+}
