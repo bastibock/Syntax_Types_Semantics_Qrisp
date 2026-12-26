@@ -57,9 +57,12 @@ class Block:
 # ------------------------------------------------------------ instruction utils
 
 def inverse(instrs):
-    out = []
+    # classical assignments are pure and single-assignment: run them first, in their original
+    # order, so that every inverted statement of the block (or loop iteration) reads its own values
+    out = [ins for ins in instrs if ins[0] == "assign"]
     for ins in reversed(instrs):
         k = ins[0]
+        if k == "assign": continue
         if k == "alloc": out.append(("free", ins[1], ins[2]))
         elif k == "free": out.append(("alloc", ins[1], ins[2]))
         elif k in ("encode", "op"): out.append(ins)                      # XOR: self-inverse
@@ -72,7 +75,6 @@ def inverse(instrs):
         elif k == "qctrl": out.append(("qctrl", ins[1], inverse(ins[2])))
         elif k == "clif": out.append(("clif", ins[1], inverse(ins[2])))
         elif k == "dynfor": out.append(("dynfor", ins[1], ins[2], inverse(ins[3]), not ins[4]))
-        elif k == "assign": out.append(ins)
         else: raise QTypeError("Invert", f"cannot invert {k}")
     return out
 
@@ -155,6 +157,13 @@ class Checker:
         """Γ before a block: each live variable's computation and dependencies."""
         return {v: (list(e.comp) if e.comp is not None else None, set(e.deps)) for v, e in self.G.items()}
 
+    def no_rebinding(self, before_names, rule):
+        names = self.frames[-1].names
+        for k, v in before_names.items():
+            if isinstance(v, tuple) and names.get(k) != v:
+                self.fail(rule, f"classical variable {k} is assigned again inside the block (single assignment)")
+                names[k] = v
+
     def outer_gone(self, before, rule):
         gone = [v for v in before if v not in self.G]
         if gone:
@@ -219,7 +228,10 @@ class Checker:
         if self.bt(node) != "S":
             raise QTypeError("Static", f"`{ast.unparse(node)}` is a dynamic value but must be static")
         env = {m[1]: self.cl[m[1]][1] for m in self.frames[-1].names.values() if isinstance(m, tuple)}
-        return eval(compile(ast.Expression(self.cl_expr(node)), "<s>", "eval"), {}, env)
+        try:
+            return eval(compile(ast.Expression(self.cl_expr(node)), "<s>", "eval"), {}, env)
+        except NameError as ex:
+            raise QTypeError("Classical", f"{ex} here (classical variables do not escape control or loop blocks)")
 
     def bind_classical(self, name, bt, value=None):
         c = self.fresh(name)
@@ -263,7 +275,7 @@ class Checker:
             raise QTypeError("Op", "classical operands of typed operations must be static in this prototype")
         try:
             T = result_type(op, T1, T2, same_var=(a == b and a[0] == "q"))
-        except ValueError as ex:
+        except (ValueError, TypeError) as ex:
             raise QTypeError("Op", str(ex))
         deps = {x[1] for x in (a, b) if x[0] == "q"}
         z = self.new_qvar(target, T, None, deps)
@@ -392,7 +404,7 @@ class Checker:
                 raise QTypeError("Op", "in-place arithmetic with a signed operand needs a signed target")
         elif isinstance(a[1], (int, float)):
             from fractions import Fraction
-            k = Fraction(a[1]).limit_denominator(2 ** 20) / Fraction(2) ** T.e
+            k = Fraction(a[1]) / Fraction(2) ** T.e
             if k.denominator != 1:
                 raise QTypeError("InPlace", f"constant {a[1]} does not lie on the grid 2^{T.e} of {s.target.id}")
         self.written(x)
@@ -489,7 +501,7 @@ class Checker:
         params = [a.arg for a in f.args.args]
         if len(params) != len(c.args):
             raise QTypeError("Call", f"{fname} takes {len(params)} arguments")
-        names, qargs = {}, []
+        names, qargs, bind = {}, [], []
         for p, a in zip(params, c.args):
             if isinstance(a, ast.Name) and isinstance(self.frames[-1].names.get(a.id), str):
                 v = self.qvar(a.id); names[p] = v; qargs.append(v)
@@ -498,15 +510,23 @@ class Checker:
                 cvar = self.fresh(p)
                 self.cl[cvar] = (bt, self.static_value(a) if bt == "S" else None)
                 if bt == "D":
-                    self.emit(("assign", cvar, self.cl_expr(a)), PFREE)
+                    bind.append(("assign", cvar, self.cl_expr(a)))      # part of the call's own computation
                 names[p] = ("cl", cvar)
         if len(set(qargs)) != len(qargs):
             self.fail("Call", f"aliased quantum arguments passed to {fname}")
         auto = any(isinstance(d, ast.Name) and d.id == "auto_uncompute" for d in f.decorator_list)
         self.frames.append(Frame(names, auto)); self.depth += 1
         self.blocks.append(Block()); before = set(self.G)
+        for ins in bind:
+            self.emit(ins, PFREE)
+        hidden = {v: self.G[v].comp for v in qargs}               # Def types the body with x : T, no computation
+        for v in qargs:
+            self.G[v].comp = None
         self.stmts(f.body)
         self.auto_uncompute(self.frames[-1], None)
+        for v, comp in hidden.items():
+            if v in self.G and v not in self.blocks[-1].written and not (self.G[v].deps & self.blocks[-1].written):
+                self.G[v].comp = comp
         b = self.blocks.pop(); new = [v for v in self.G if v not in before]
         fr = self.frames.pop(); self.depth -= 1
         ret = fr.ret
@@ -609,14 +629,15 @@ class Checker:
         if not isinstance(self.G[b].T, QBool):
             raise QTypeError("QControl", "quantum control needs a QuantumBool")
         before = self.snap()
+        names = self.frames[-1].names
+        if any(isinstance(n, ast.Name) and names.get(n.id) == b for st in body for n in ast.walk(st)):
+            self.fail("QControl", "body references its own control variable")
         blk, new = self.sub_block(body)
         self.outer_gone(before, "QControl")
         if blk.effect > UNITARY:
             raise QTypeError("QControl", "body contains measurement or deletion")
         if b in blk.written:
             self.fail("QControl", "body is not permeable on its control")
-        if b in blk.read:
-            self.fail("QControl", "body references its own control variable")
         self.blocks[-1].written |= blk.written
         self.blocks[-1].read |= blk.read
         self.emit(("qctrl", b, blk.instrs), blk.effect)
@@ -644,6 +665,7 @@ class Checker:
         for k in list(self.frames[-1].names):
             if k not in before_names and isinstance(self.frames[-1].names[k], tuple):
                 del self.frames[-1].names[k]
+        self.no_rebinding(before_names, "ClControl")
         if [v for v in new if v in self.G]:
             self.fail("ClControl", "no carry values: variables created inside must be gone at its end")
         self.outer_gone(before, "ClControl")
@@ -655,11 +677,18 @@ class Checker:
         it = s.iter
         if not (isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id in ("range", "jrange")):
             raise QTypeError("Syntax", "only range(...) and jrange(...) loops")
+        outer_i = self.frames[-1].names.get(s.target.id)          # the loop index is local to the loop
+
+        def restore_index():
+            if outer_i is None:
+                self.frames[-1].names.pop(s.target.id, None)
+            else:
+                self.frames[-1].names[s.target.id] = outer_i
         if it.func.id == "range":
             for i in range(self.static_value(it.args[0])):
                 self.bind_classical(s.target.id, "S", i)
                 self.stmts(s.body)
-            return
+            return restore_index()
         bound = self.cl_expr(it.args[0]) if self.bt(it.args[0]) == "D" else self.static_value(it.args[0])
         iv = self.bind_classical(s.target.id, "D")
         for _ in range(len(self.G) + 2):
@@ -669,6 +698,7 @@ class Checker:
             for k in list(self.frames[-1].names):
                 if k not in before_names and isinstance(self.frames[-1].names[k], tuple):
                     del self.frames[-1].names[k]
+            self.no_rebinding(before_names, "Loop")
             if [v for v in new if v in self.G]:
                 raise QTypeError("Loop", "variables created in a jrange body must be gone at its end")
             if self.outer_gone(start, "Loop"):
@@ -676,6 +706,7 @@ class Checker:
             if not self.meet(start):        # Γ_I reached: the body leaves what it was checked under
                 break
             # the body changed its context: check it again under Γ_I ⊓ Γ'' (another iteration may follow)
+        restore_index()
         self.blocks[-1].written |= blk.written
         self.emit(("dynfor", iv, bound, blk.instrs, False), blk.effect)
 

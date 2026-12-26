@@ -93,8 +93,8 @@ class QMod(QType):
 
 def const_type(c):
     """Smallest QFloat that holds the classical constant c."""
-    f = Fraction(c).limit_denominator(2 ** 20)
-    if f.denominator & (f.denominator - 1) != 0:
+    f = Fraction(c)                      # exact value of the Python number
+    if f.denominator > 2 ** 30:          # e.g. 0.1: no short binary fraction
         raise ValueError(f"{c} is not a dyadic rational (no exact fixed-point representation)")
     e = 0
     while f.denominator != 1:

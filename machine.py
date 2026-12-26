@@ -5,6 +5,7 @@ Measurement branches, so a run returns the exact output distribution.
 """
 import ast
 import copy
+from fractions import Fraction
 import numpy as np
 from qcore import QBool, apply_op
 
@@ -262,6 +263,8 @@ def step(ins, cfg, controls):
             get = lambda v: Ta.dec(v[1])
         else:
             val = ev(a[1], cfg.store); get = lambda v: val
+            if Fraction(val) / Fraction(2) ** T.e != int(Fraction(val) / Fraction(2) ** T.e):
+                raise MonitorError("P3", f"in-place operand {val} does not lie on the grid of {T}")
         mod = 2 ** T.nq()
 
         def fn(v):
